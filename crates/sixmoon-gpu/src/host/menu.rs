@@ -474,6 +474,11 @@ fn recommend(pc: &Pc) -> Vec<(&'static str, &'static str)> {
     let dlss = match (model, class) {
         (None, _) => "off",
         (Some(_), c) if c >= 80 && pc.vram_mb >= 14 * 1024 => "quality",
+        // Ampere's 60-class cards with 8 GB can use Balanced at 1080p without
+        // dropping to the noticeably softer Performance input resolution.
+        // Keep the Series S texture profile on these cards: the 8 GB VRAM
+        // budget, not shader throughput, is still the limiting constraint.
+        (Some(m), 60) if (3000..4000).contains(&m) && pc.vram_mb >= 8 * 1024 => "balanced",
         (Some(_), c) if c >= 70 => "balanced",
         _ => "performance",
     };
@@ -3213,6 +3218,16 @@ mod tests {
         assert_eq!(get(&ti, "SIXMOON_MENU_CONSOLE"), "series-x");
         let old = recommend(&pc("NVIDIA GeForce RTX 3070", 8, 32));
         assert_eq!((get(&old, "SIXMOON_MENU_DLSS"), get(&old, "SIXMOON_MENU_FRAMEGEN")), ("balanced".into(), "0".into()));
+        // The target 1080p profile: keep the lighter Series S resources on
+        // 8 GB, but prefer DLSS Balanced over Performance for image quality.
+        let target = recommend(&pc("NVIDIA GeForce RTX 3060 Ti", 8, 25));
+        assert_eq!(
+            (get(&target, "SIXMOON_MENU_CONSOLE"), get(&target, "SIXMOON_MENU_DLSS"), get(&target, "SIXMOON_MENU_FRAMEGEN"), get(&target, "SIXMOON_MENU_FPS")),
+            ("series-s".into(), "balanced".into(), "0".into(), "60".into())
+        );
+        // Older Turing 60-class cards retain the conservative Performance mode.
+        let turing = recommend(&pc("NVIDIA GeForce RTX 2060", 8, 16));
+        assert_eq!(get(&turing, "SIXMOON_MENU_DLSS"), "performance");
         let amd = recommend(&pc("AMD Radeon RX 7900 XTX", 24, 64));
         assert_eq!(get(&amd, "SIXMOON_MENU_DLSS"), "off");
         // Every value is one the menu has.
